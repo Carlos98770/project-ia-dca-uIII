@@ -1,0 +1,111 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}\usepackage[brazil]{babel}
+\usepackage{lmodern,geometry,graphicx,booktabs,amsmath,float,tikz,hyperref}
+\geometry{left=3cm,right=2cm,top=2.5cm,bottom=2.5cm}
+\usetikzlibrary{positioning,arrows.meta}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue}
+\setlength{\parindent}{1.25cm}\setlength{\parskip}{3pt}
+\input{status.tex}
+\newcommand{\repositorio}{PENDENTE: inserir URL do repositório}
+\newcommand{\video}{PENDENTE: inserir URL do vídeo}
+\begin{document}
+\begin{titlepage}\centering
+{\large UNIVERSIDADE FEDERAL DO RIO GRANDE DO NORTE\\ DEPARTAMENTO DE ENGENHARIA DE COMPUTAÇÃO E AUTOMAÇÃO\\ INTELIGÊNCIA ARTIFICIAL\par}
+\vspace{2cm}{\large Carlos Eduardo Medeiros da Silva\\ Matrícula: 20250070673\par}
+\vfill{\LARGE\bfseries Análise de eficiência computacional de redes neurais convolucionais com poda e quantização no CIFAR-10\par}
+\vspace{1cm}{\large Projeto individual -- Terceira Unidade\\ Tema 4: Otimização e Eficiência Computacional\\ Prof. Marcelo A. C. Fernandes\par}
+\vspace{1cm}{\small\bfseries \statusRelatorio\par}\vfill Natal/RN\\2026
+\end{titlepage}
+\section*{Resumo}
+A implantação de redes neurais em ambientes com recursos limitados requer uma análise conjunta do desempenho preditivo e do custo computacional. Este trabalho investiga uma rede neural convolucional aplicada ao CIFAR-10, comparando o modelo em FP32, poda não estruturada e estruturada em três intensidades, ajuste fino após poda estruturada e quantização estática INT8. O protocolo utiliza partições independentes de treinamento, validação e teste, e mede acurácia, F1 macro, tamanho serializado, memória estimada dos tensores, operações e desempenho de inferência em CPU. A CNN original obteve 80,97\% de acurácia, enquanto INT8 alcançou 80,90\%, com redução de 72,52\% do arquivo de pesos e latência mediana 2,19 vezes menor em CPU. A poda estrutural sem ajuste apresentou forte degradação preditiva; cinco épocas de ajuste fino recuperaram parte substancial do desempenho. Os resultados evidenciam compromissos entre compressão, velocidade e classificação, específicos do ambiente avaliado.
+
+\noindent\textbf{Palavras-chave:} CNN; CIFAR-10; poda; quantização; eficiência computacional.
+\section{Introdução e objetivos}
+Redes neurais convolucionais extraem características hierárquicas de imagens, mas suas operações e parâmetros implicam custos de armazenamento, processamento e memória. Em sistemas de borda, tais recursos podem restringir a escolha de modelos. Técnicas de compressão, como poda e quantização, procuram reduzir esses custos \cite{han,jacob}. A aplicação escolhida é a classificação de imagens do CIFAR-10. O objetivo principal é avaliar a relação entre desempenho preditivo e eficiência, não maximizar isoladamente a acurácia.
+
+Os objetivos específicos são: estabelecer uma CNN de referência; comparar poda global por magnitude e remoção de filtros em três proporções; investigar a recuperação da acurácia por ajuste fino; aplicar quantização estática pós-treinamento; e comparar todas as configurações com um protocolo comum. As hipóteses são que a poda densa não reduzirá diretamente o número de operações, a poda estrutural diminuirá dimensões e operações, e a quantização reduzirá o armazenamento, sem garantia prévia de aceleração ou preservação de acurácia.
+\section{Fundamentação teórica}
+\subsection{Redes convolucionais}
+Uma convolução bidimensional calcula mapas de características por meio de filtros aprendidos. Para uma saída no canal $k$, a operação pode ser descrita por $z_{k,i,j}=b_k+\sum_c\sum_u\sum_v W_{k,c,u,v}x_{c,i+u,j+v}$. A normalização em lote estabiliza as ativações durante o treinamento; a ReLU aplica $\max(0,z)$ e o max pooling reduz as dimensões espaciais. A camada linear final produz dez logits, e o treinamento minimiza a entropia cruzada $-\log (e^{z_y}/\sum_k e^{z_k})$.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>=Latex,scale=.88, every node/.style={font=\small}]
+\foreach \x in {0,...,4}{\foreach \y in {0,...,4}{\draw[gray!60] (\x*.38,\y*.38) rectangle ++(.38,.38);}}
+\fill[blue!25,opacity=.8] (.38,.38) rectangle (1.52,1.52);\draw[blue!70!black,thick] (.38,.38) rectangle (1.52,1.52);
+\node at (.95,-.35){Entrada};\draw[->,thick] (2.1,.95)--(2.85,.95);
+\foreach \x in {0,...,2}{\foreach \y in {0,...,2}{\draw[teal!80!black,fill=teal!12] (3+\x*.38,.38+\y*.38) rectangle ++(.38,.38);}}
+\node at (3.57,-.35){Filtro $3\times3$};\draw[->,thick] (4.3,.95)--(5.05,.95);
+\foreach \x in {0,...,2}{\foreach \y in {0,...,2}{\draw[gray!60] (5.2+\x*.38,.38+\y*.38) rectangle ++(.38,.38);}}
+\fill[teal!35] (5.58,.76) rectangle (5.96,1.14);\node at (5.77,-.35){Mapa de saída};
+\end{tikzpicture}\caption{Operação de convolução, esquema conceitual simplificado (elaboração própria).}\end{figure}
+\subsection{Poda não estruturada e estruturada}
+A poda por magnitude utiliza uma máscara binária $M$, de forma que $W'=W\odot M$. Os menores valores absolutos são zerados globalmente nas camadas convolucionais e linear. A representação densa continua com as mesmas dimensões; operações comuns não aproveitam necessariamente a esparsidade. Na poda estruturada, os filtros são classificados pela norma $s_k=\sum_{c,u,v}|W_{k,c,u,v}|$. Mantêm-se os filtros de maior norma, removendo fisicamente os demais e propagando os índices de canais para as camadas seguintes e a camada linear. A fração nominal de filtros removidos não equivale à fração total de parâmetros eliminados, pois as dimensões adjacentes também mudam. O ajuste fino permite que os parâmetros restantes se adaptem ao novo modelo \cite{han,li}.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[scale=.83,every node/.style={font=\small}]
+\foreach \k/\lab in {0/Original,1/Não estruturada,2/Estruturada}{
+\begin{scope}[xshift=\k*4.8cm]
+\foreach \i in {0,...,3}{\foreach \j in {0,...,3}{
+\ifnum\k=2\relax\ifnum\j<2\relax\draw[blue!65,fill=blue!12] (\i*.42,\j*.42) rectangle ++(.42,.42);\fi\else
+\draw[blue!65,fill=blue!12] (\i*.42,\j*.42) rectangle ++(.42,.42);
+\ifnum\k=1\relax\pgfmathtruncatemacro{\t}{mod(\i+\j,2)}\ifnum\t=0\relax\node[gray] at (\i*.42+.21,\j*.42+.21){0};\fi\fi\fi}}
+\node at (.84,-.36){\lab};\end{scope}}
+\end{tikzpicture}\caption{Poda de pesos individuais versus remoção de filtros inteiros: esquema conceitual, não uma matriz real de pesos.}\end{figure}
+\subsection{Quantização estática}
+Uma representação afim aproxima o valor real $x$ por $q=\mathrm{clip}(\mathrm{round}(x/s)+z,q_{\min},q_{\max})$, e $\hat x=s(q-z)$, onde $s$ é a escala e $z$ o ponto zero. Pesos podem utilizar inteiros de 8 bits com quantização por canal; ativações têm escalas estimadas durante calibração, conforme o backend. Convolução e camada linear são convertidas após a fusão Conv--BN--ReLU. A quantização dos pesos reduz o armazenamento teórico por valor de quatro bytes para um byte, mas escalas, vieses e metadados também ocupam espaço. A latência depende de kernels, hardware e conversões \cite{jacob,pytorch}.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>=Latex,every node/.style={font=\small}]
+\node[anchor=east] at (0,.6){FP32};\foreach \i in {0,...,3}{\draw[fill=blue!18] (\i*1.15,.35) rectangle ++(1.1,.5);\node at (\i*1.15+.55,.6){8 bits};}
+\node[anchor=east] at (0,-.4){INT8};\draw[fill=teal!22] (0,-.65) rectangle ++(1.1,.5);\node at (.55,-.4){8 bits};\draw[->,thick] (5,.6)--(5,-.4);\node[anchor=west] at (5.15,.1){Escala e arredondamento};
+\end{tikzpicture}\caption{Redução conceitual de quatro para um byte por peso, sem contabilizar metadados.}\end{figure}
+\section{Materiais e métodos}
+\subsection{Base de dados}
+O CIFAR-10 contém 60.000 imagens RGB de $32\times32$ pixels, distribuídas em dez classes: avião, automóvel, pássaro, gato, cervo, cachorro, sapo, cavalo, navio e caminhão \cite{cifar}. A divisão original contém 50.000 imagens de treinamento e 10.000 de teste. O código separa, de forma estratificada, 5.000 imagens para validação e conserva 45.000 para treinamento. Utiliza normalização RGB com médias (0,4914; 0,4822; 0,4465) e desvios (0,2470; 0,2435; 0,2616), constantes adotadas para o CIFAR-10. Recorte aleatório com padding 4 e espelhamento horizontal são restritos ao treino. Calibração usa até 2.560 imagens do treino sem aumento de dados.
+\subsection{Arquitetura e pipeline}
+\begin{center}\small\begin{tabular}{lll}\toprule Camada & Operação & Saída \\\midrule Entrada & RGB & $3\times32\times32$\\ Bloco 1 & Conv 3x3, BN, ReLU, pooling 2 & $32\times16\times16$\\ Bloco 2 & Conv 3x3, BN, ReLU, pooling 2 & $64\times8\times8$\\ Bloco 3 & Conv 3x3, BN, ReLU, pooling 2 & $128\times4\times4$\\ Classificador & Flatten e linear & 10 logits\\\bottomrule\end{tabular}\end{center}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=7mm, every node/.style={font=\small},b/.style={draw,rounded corners,align=center,minimum height=8mm,fill=blue!5},>=Latex]
+\node[b](d){CIFAR-10: treino / validação / teste};\node[b,below=of d](m){Treino CNN e seleção por validação};\node[b,below=of m](p){Baseline FP32};\node[b,below left=10mm and 12mm of p](u){Poda não\\estruturada};\node[b,below=10mm of p](e){Poda estruturada\\com / sem ajuste};\node[b,below right=10mm and 12mm of p](q){INT8 estático};\node[b,below=15mm of e](v){Inferência em CPU e comparação};\draw[->](d)--(m);\draw[->](m)--(p);\foreach \n in {u,e,q}{\draw[->](p)--(\n);\draw[->](\n)--(v);}\draw[->](p.east)--++(4.6,0)|-(v.east);
+\end{tikzpicture}\caption{Pipeline experimental proposto.}\end{figure}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>=Latex, every node/.style={font=\scriptsize,align=center},node distance=4mm]
+\node[draw,fill=gray!10,minimum height=18mm,minimum width=22mm](a){RGB\\$3\times32^2$};
+\node[draw,fill=blue!10,right=of a,minimum height=18mm,minimum width=25mm](b){Bloco 1\\$32\times16^2$};
+\node[draw,fill=blue!15,right=of b,minimum height=18mm,minimum width=25mm](c){Bloco 2\\$64\times8^2$};
+\node[draw,fill=blue!20,right=of c,minimum height=18mm,minimum width=25mm](d){Bloco 3\\$128\times4^2$};
+\node[draw,fill=teal!15,right=of d,minimum height=18mm,minimum width=24mm](e){Linear\\10 logits};
+\draw[->](a)--(b);\draw[->](b)--(c);\draw[->](c)--(d);\draw[->](d)--(e);
+\end{tikzpicture}\caption{Arquitetura implementada. Cada bloco contém convolução, BN, ReLU e max pooling.}\end{figure}
+\subsection{Treinamento e configurações}
+O protocolo padrão utiliza semente 3606, AdamW (taxa $10^{-3}$, decaimento de pesos $10^{-4}$), lote 128 e até 25 épocas. Seleciona-se o checkpoint com menor perda de validação, incluindo o estado inicial. As variantes estruturadas recebem até cinco épocas adicionais com taxa $3\times10^{-4}$; a seleção inclui o estado antes do ajuste. O treinamento usa GPU se disponível e a avaliação de todas as variantes é feita em CPU. Os valores efetivos são registrados automaticamente.
+\begin{center}\small\begin{tabular}{lll}\toprule Identificador & Estratégia & Configuração \\\midrule FP32 & Original & sem poda\\ U25/U50/U75 & Poda não estruturada & 25/50/75\% dos pesos\\ E25/E50/E75 & Poda estruturada & 25/50/75\% dos filtros\\ E25FT/E50FT/E75FT & Estruturada + ajuste fino & mesmas larguras\\ INT8 & Quantização estática & calibração no treino\\\bottomrule\end{tabular}\end{center}
+\subsection{Métricas e benchmark}
+Acurácia é a fração de previsões corretas. O F1 macro calcula a média aritmética dos F1 das dez classes, sendo $F1_c=2P_cR_c/(P_c+R_c)$. O tamanho corresponde ao arquivo \texttt{state\_dict} em KiB (1 KiB = 1024 bytes). A memória estimada soma os bytes dos tensores serializados, incluindo buffers e metadados por canal quando disponíveis; não representa o pico de RAM. Contabilizam-se os coeficientes lógicos após fusão e os MACs densos de convolução e linear; pooling, ativações e custo de conversão ficam fora dessa estimativa. A coluna de coeficientes exportada pelo código omite os dez vieses da camada linear final; para obter a contagem completa após fusão, somam-se dez a cada valor (113.738 no baseline). Mantiveram-se os registros brutos e os tamanhos efetivamente medidos. Para uma convolução, $\mathrm{MACs}=H_oW_o C_iC_o K^2$.
+
+O benchmark mede inferência sem gradientes, com entradas idênticas e uma thread de CPU por padrão. Cada configuração recebe dez execuções de aquecimento; são cronometradas 100 execuções com lote unitário e 20 com lote 64 no protocolo padrão. A latência mediana e P95 são expressas em milissegundos; a vazão é $64/(t_{50}/1000)$ em imagens/s. O cronômetro exclui leitura do dataset, serialização e treinamento. A fusão de normalização em convolução é aplicada também às variantes FP32 para evitar atribuir esse ganho apenas à quantização. O mesmo conjunto de teste é utilizado para todos os modelos, sem seleção pelo teste.
+\subsection{Complexidade teórica das arquiteturas}
+Os valores abaixo são calculados pelas dimensões das camadas após fusão, independentemente de treinamento ou teste. Os modelos U25/U50/U75 mantêm as dimensões originais, assim como INT8; os modelos estruturados com e sem ajuste têm as mesmas dimensões entre si.
+\begin{center}\small\begin{tabular}{lrrr}\toprule Arquitetura & Filtros & Coeficientes & MACs \\\midrule FP32/U/INT8 & 32/64/128 & 113.728 & 10.342.400\\ E25/E25FT & 24/48/96 & 68.016 & 5.987.328\\ E50/E50FT & 16/32/64 & 33.824 & 2.811.904\\ E75/E75FT & 8/16/32 & 11.152 & 816.128\\\bottomrule\end{tabular}\end{center}
+A poda de 50\% dos filtros reduz aproximadamente 72,8\% dos MACs densos calculados. Essa estimativa não garante redução proporcional da latência, medida separadamente no benchmark.
+\section{Resultados experimentais}
+\input{resultados.tex}
+\section{Discussão e limitações}
+\subsection{Poda não estruturada: esparsidade sem compressão}
+A poda U25 perdeu apenas 0,21 ponto percentual (p.p.) de acurácia; U50 perdeu 8,43 p.p. e U75, 49,68 p.p. O arquivo permaneceu praticamente constante (447,83 KiB frente a 447,85 KiB), pois a máscara foi removida após a poda, mas os pesos zerados continuaram em tensores densos. O número de MACs teóricos não mudou. Embora as medianas observadas de U25, U50 e U75 sejam menores que a do baseline, não se pode atribuir causalmente esse ganho à esparsidade sem kernels específicos ou repetições independentes; o P95 de U25, inclusive, é ligeiramente maior que o de FP32 (1,893 contra 1,872 ms). A ordem fixa das medições, variação de carga e efeitos de aquecimento podem influenciar o benchmark.
+\subsection{Poda estrutural e recuperação por ajuste fino}
+A remoção simultânea de filtros em todas as camadas produziu forte degradação inicial: E25, E50 e E75 obtiveram 20,71\%, 12,18\% e 10,02\%. A magnitude dos filtros não mede diretamente sua contribuição conjunta; além disso, as estatísticas de BN herdadas do modelo original podem ficar inadequadas após a alteração das entradas. Em E75, 9.982 das 10.000 previsões concentraram-se na classe cervo. O ajuste fino recuperou 59,33, 63,03 e 49,41 p.p., respectivamente, evidenciando a necessidade de adaptação dos parâmetros remanescentes. E25FT chegou a 80,04\%, com redução de 39,87\% no arquivo; E50FT chegou a 75,21\%, com redução de 69,71\%. E75FT alcançou 59,43\%, com menor latência mediana (0,367 ms) e maior vazão (7.190 imagens/s). O ganho de velocidade é acompanhado de perda preditiva relevante, de 21,54 p.p. em relação ao original.
+\subsection{Quantização estática e análise por classe}
+INT8 atingiu 80,90\% de acurácia e F1 macro de 80,91\%, frente a 80,97\% e 80,92\% do original. A redução de 72,52\% do arquivo é compatível com a redução da precisão dos pesos, descontados metadados e vieses. A mediana passou de 1,627 para 0,742 ms (aceleração observada de 2,19 vezes); a vazão passou de 1.143 para 2.720 imagens/s. A confusão mais frequente em ambos foi cachorro classificado como gato: 231 ocorrências no FP32 e 249 no INT8. A acurácia global próxima não significa que as mesmas imagens sejam classificadas corretamente, nem que as diferenças sejam estatisticamente indistinguíveis. Não se dispõe das previsões individuais pareadas para testar essa hipótese.
+\subsection{Limitações e trabalhos futuros}
+O protocolo utiliza uma semente, uma CNN e uma sessão de benchmark em CPU, sem intervalos de confiança, e as medidas de memória são dos tensores serializados, não do pico de RAM. Não se mediu consumo energético nem desempenho em dispositivos embarcados. O treinamento com GPU e a inferência com CPU são etapas distintas. O teste artificial anterior serviu exclusivamente para integração, não para os resultados apresentados. Propõe-se repetir sementes e benchmarks em ordem alternada, registrar memória de processo e energia, avaliar poda gradual e quantização consciente do treinamento e testar outros processadores.
+\section{Conclusões}
+\input{conclusao.tex}
+\section*{Autoria, transparência e materiais}
+Projeto individual de Carlos Eduardo Medeiros da Silva, matrícula 20250070673. Foi utilizada IA generativa (ChatGPT) para auxiliar na elaboração do código, protocolo, relatório e materiais de apresentação. A verificação dos resultados, interpretação final, revisão e apresentação devem ser realizadas pelo aluno antes da submissão.\par
+\noindent Repositório: \repositorio.\\ Vídeo: \video.\\ Dataset: \url{https://www.cs.toronto.edu/~kriz/cifar.html}.
+\begin{thebibliography}{9}
+\bibitem{cifar} KRIZHEVSKY, A. \textit{Learning Multiple Layers of Features from Tiny Images}. University of Toronto, 2009. \url{https://www.cs.toronto.edu/~kriz/cifar.html}.
+\bibitem{han} HAN, S.; MAO, H.; DALLY, W. J. Deep Compression: Compressing Deep Neural Networks with Pruning, Trained Quantization and Huffman Coding. ICLR, 2016. \url{https://arxiv.org/abs/1510.00149}.
+\bibitem{li} LI, H. et al. Pruning Filters for Efficient ConvNets. ICLR, 2017. \url{https://arxiv.org/abs/1608.08710}.
+\bibitem{jacob} JACOB, B. et al. Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference. CVPR, 2018. \url{https://arxiv.org/abs/1712.05877}.
+\bibitem{pytorch} PYTORCH. Quantization API Reference. \url{https://docs.pytorch.org/docs/stable/quantization-support.html}.
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,22 @@
+{
+  "dataset": "CIFAR-10",
+  "seed": 3606,
+  "epochs": 25,
+  "ft_epochs": 5,
+  "batch": 128,
+  "threads": 1,
+  "repeats": 100,
+  "train_device": "cuda",
+  "gpu": "Tesla T4",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "torch": "2.14.1+cu130",
+  "backend": "x86",
+  "split": [
+    45000,
+    5000,
+    10000,
+    2560
+  ],
+  "python": "3.13.18"
+}

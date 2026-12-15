@@ -1,0 +1,38 @@
+\subsection{Ambiente efetivamente utilizado}
+CPU: Intel(R) Xeon(R) CPU @ 2.00GHz; GPU de treino: Tesla T4; PyTorch 2.14.1+cu130; backend x86; Python 3.13.18; semente 3606; épocas 25; ajuste 5; lote de treino 128; threads 1; repetições de latência 100.
+\subsection{Desempenho preditivo e armazenamento}
+\begin{center}\small\begin{tabular}{lrrrrr}\toprule Modelo & Acc. (\%) & F1 (\%) & KiB & Tensor KiB & Coeficientes\\\midrule
+FP32 & 80,97 & 80,92 & 447,85 & 444,29 & 113728\\
+U25 & 80,76 & 80,74 & 447,83 & 444,29 & 113728\\
+E25 & 20,71 & 19,23 & 269,27 & 265,73 & 68016\\
+E25FT & 80,04 & 79,90 & 269,30 & 265,73 & 68016\\
+U50 & 72,54 & 72,04 & 447,83 & 444,29 & 113728\\
+E50 & 12,18 & 4,72 & 135,65 & 132,16 & 33824\\
+E50FT & 75,21 & 75,18 & 135,67 & 132,16 & 33824\\
+U75 & 31,29 & 24,97 & 447,83 & 444,29 & 113728\\
+E75 & 10,02 & 1,88 & 47,15 & 43,60 & 11152\\
+E75FT & 59,43 & 59,32 & 47,17 & 43,60 & 11152\\
+INT8 & 80,90 & 80,91 & 123,05 & 115,47 & 113728\\\bottomrule\end{tabular}\end{center}
+\subsection{Desempenho computacional}
+\begin{center}\small\begin{tabular}{lrrrr}\toprule Modelo & P50 (ms) & P95 (ms) & img/s & MACs\\\midrule
+FP32 & 1,63 & 1,87 & 1143 & 10342400\\
+U25 & 1,08 & 1,89 & 1701 & 10342400\\
+E25 & 0,80 & 0,97 & 2283 & 5987328\\
+E25FT & 0,82 & 0,94 & 2223 & 5987328\\
+U50 & 1,12 & 1,39 & 1626 & 10342400\\
+E50 & 0,76 & 1,17 & 3791 & 2811904\\
+E50FT & 0,63 & 0,83 & 3807 & 2811904\\
+U75 & 1,03 & 1,18 & 1721 & 10342400\\
+E75 & 0,60 & 0,67 & 4834 & 816128\\
+E75FT & 0,37 & 0,50 & 7190 & 816128\\
+INT8 & 0,74 & 0,84 & 2720 & 10342400\\\bottomrule\end{tabular}\end{center}
+\subsection{Análise quantitativa}
+FP32: 80,97\% de acurácia. INT8: 80,90\%, diferença de -0,07 pontos percentuais e redução de 72,52\% no arquivo. O menor arquivo foi E75; a menor latência mediana foi E75FT. O ajuste fino alterou a acurácia da poda estruturada de 25, 50 e 75\% em 59,33, 63,03, 49,41 pontos percentuais, respectivamente.
+\begin{figure}[H]\centering\includegraphics[width=.78\linewidth]{figuras/treino.png}\caption{Curvas de perda do baseline.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.78\linewidth]{figuras/poda.png}\caption{Acurácia em função da fração podada.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.78\linewidth]{figuras/tamanho.png}\caption{Tamanho serializado.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.78\linewidth]{figuras/latencia.png}\caption{Latência mediana.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.78\linewidth]{figuras/throughput.png}\caption{Vazão em lote 64.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{figuras/confusao_comparada.png}\caption{Matrizes de confusão FP32 e INT8, em contagens absolutas.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.78\linewidth]{figuras/ajuste_fino.png}\caption{Acurácia de validação nas cinco épocas de ajuste fino de cada arquitetura podada.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.78\linewidth]{figuras/tradeoff.png}\caption{Relação entre armazenamento e acurácia de teste nas 11 configurações.}\end{figure}
