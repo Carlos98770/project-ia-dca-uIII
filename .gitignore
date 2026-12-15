@@ -1,6 +1,7 @@
 # Dados baixados e execucoes de teste
 /data/
 /smoke_test/
+/apresentacao/
 
 # Ambientes e caches do Python
 .venv/
@@ -33,4 +34,3 @@ Thumbs.db
 .vscode/
 .idea/
 
-apresentacao/
