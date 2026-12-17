@@ -1,7 +1,7 @@
 # Dados baixados e execucoes de teste
 /data/
 /smoke_test/
-/apresentacao/
+/apresentacao/.~lock.*#
 
 # Ambientes e caches do Python
 .venv/
